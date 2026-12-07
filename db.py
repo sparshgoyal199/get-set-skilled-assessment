@@ -42,12 +42,21 @@ def init_db() -> None:
                 source TEXT NOT NULL,
                 published_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS sentiments (
+                ticker TEXT NOT NULL,
+                article_id TEXT NOT NULL,
+                sentiment TEXT NOT NULL,
+                quote TEXT NOT NULL,
+                PRIMARY KEY (ticker, article_id)
+            );
             """
         )
 
 
 def reset_db() -> None:
     with get_conn() as conn:
+        conn.execute("DELETE FROM sentiments")
         conn.execute("DELETE FROM articles")
         conn.execute("DELETE FROM companies")
 
@@ -130,4 +139,52 @@ def upsert_feed_data(
 
             # Else: same or older version -> ignore (handles page overlap & re-ingest)
 
-    return stored_or_updated, rejected_ids, changed_article_ids
+    return stored_or_updated, rejected_ids, list(dict.fromkeys(changed_article_ids))
+
+def get_all_companies() -> list[dict]:
+    with get_conn() as conn:
+        rows = conn.execute("SELECT ticker, name, aliases_json FROM companies").fetchall()
+    return [
+        {"ticker": r["ticker"], "name": r["name"], "aliases": json.loads(r["aliases_json"])}
+        for r in rows
+    ]
+
+
+def get_articles_by_ids(article_ids: list[str]) -> list[dict]:
+    if not article_ids:
+        return []
+    placeholders = ",".join("?" for _ in article_ids)
+    with get_conn() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM articles WHERE id IN ({placeholders})",
+            article_ids,
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def replace_article_sentiments(article_id: str, sentiment_rows: list[dict]) -> None:
+    with get_conn() as conn:
+        conn.execute("DELETE FROM sentiments WHERE article_id = ?", (article_id,))
+        for row in sentiment_rows:
+            conn.execute(
+                """
+                INSERT INTO sentiments (ticker, article_id, sentiment, quote)
+                VALUES (?, ?, ?, ?)
+                """,
+                (row["ticker"], row["article_id"], row["sentiment"], row["quote"]),
+            )
+
+
+def get_company_sentiments(ticker: str) -> list[dict]:
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT s.article_id, s.sentiment, s.quote
+            FROM sentiments s
+            JOIN articles a ON a.id = s.article_id
+            WHERE s.ticker = ? AND a.status != 'withdrawn'
+            ORDER BY a.published_at ASC, s.article_id ASC
+            """,
+            (ticker,),
+        ).fetchall()
+    return [dict(r) for r in rows]

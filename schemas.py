@@ -12,3 +12,13 @@ class IngestResponse(BaseModel):
 
 class ResetResponse(BaseModel):
     status: str
+
+class SentimentArticleOut(BaseModel):
+    article_id: str
+    sentiment: str
+    quote: str
+
+
+class SentimentResponse(BaseModel):
+    ticker: str
+    articles: list[SentimentArticleOut]
