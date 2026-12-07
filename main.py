@@ -1,15 +1,23 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 
+from db import init_db, reset_db, upsert_feed_data
 from schemas import IngestRequest, IngestResponse, ResetResponse
 from services.feed_client import FeedClient
-from store import store
 
-app = FastAPI(title="Market News Assistant")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="Market News Assistant", lifespan=lifespan)
 
 
 @app.post("/reset", response_model=ResetResponse)
 def reset_data() -> ResetResponse:
-    store.reset()
+    reset_db()
     return ResetResponse(status="ok")
 
 
@@ -17,12 +25,9 @@ def reset_data() -> ResetResponse:
 async def ingest_feed(payload: IngestRequest) -> IngestResponse:
     client = FeedClient(base_url=payload.feed_url)
     try:
-        companies, articles = await client.fetch_all()
-        print(companies)
+        companies, raw_articles = await client.fetch_all()
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Feed ingestion failed: {exc}")
 
-    stored_count = store.save_feed_data(companies, articles)
-
-    # Validation (rejected IDs) & version/understanding will plug in right here next
-    return IngestResponse(stored=stored_count, rejected=[])
+    stored_count, rejected_ids, _changed_ids = upsert_feed_data(companies, raw_articles)
+    return IngestResponse(stored=stored_count, rejected=rejected_ids)
