@@ -85,6 +85,6 @@ def company_timeline(ticker: str) -> TimelineResponse:
     return TimelineResponse(ticker=ticker.upper(), events=events)
 
 @app.post("/chat", response_model=ChatResponse)
-def chat_endpoint(payload: ChatRequest) -> ChatResponse:
-    result = process_chat_message(payload.session_id, payload.message)
+async def chat_endpoint(payload: ChatRequest) -> ChatResponse:
+    result = await process_chat_message(payload.session_id, payload.message)
     return ChatResponse(**result)
