@@ -22,3 +22,27 @@ class SentimentArticleOut(BaseModel):
 class SentimentResponse(BaseModel):
     ticker: str
     articles: list[SentimentArticleOut]
+
+class TimelineEventOut(BaseModel):
+    event_type: str
+    status: str
+    value: int | float | None = None
+    date: str
+    article_ids: list[str]
+
+
+class TimelineResponse(BaseModel):
+    ticker: str
+    events: list[TimelineEventOut]
+
+class ChatRequest(BaseModel):
+    session_id: str
+    message: str
+
+
+class ChatResponse(BaseModel):
+    intent: str
+    tickers: list[str]
+    reply: str
+    article_ids: list[str]
+    needs_confirmation: bool

@@ -1,9 +1,10 @@
 import re
+from datetime import datetime
 
 from services.company_matcher import match_companies, split_safe_sentences
 from services.sentiment import isolate_company_sentences
+from services.value_extractor import extract_event_value
 
-# Ordered by specificity so clear domain events are caught before broader ones
 _EVENT_RULES: list[tuple[str, list[re.Pattern[str]]]] = [
     ("recall", [
         re.compile(r"\b(?:recall|recalls|recalled)\b", re.I),
@@ -31,8 +32,6 @@ _EVENT_RULES: list[tuple[str, list[re.Pattern[str]]]] = [
     ]),
 ]
 
-# Priority order matters: "denied" MUST be checked before "rumour"
-# (e.g., n014 says "denied that it is in talks" -> must be denied, not rumour!)
 _DENIED_RE = re.compile(
     r"\b(?:denied|denies|deny|baseless|refuted|ruled\s+out|not\s+in\s+talks|no\s+plans\s+to)\b",
     re.I,
@@ -44,7 +43,6 @@ _RUMOUR_RE = re.compile(
 
 
 def classify_event_type(text: str) -> str:
-    """Map isolated company text into one of the 8 allowed event_type labels."""
     for event_type, patterns in _EVENT_RULES:
         if any(pat.search(text) for pat in patterns):
             return event_type
@@ -52,7 +50,6 @@ def classify_event_type(text: str) -> str:
 
 
 def classify_status(text: str) -> str:
-    """Determine whether the event is confirmed, a rumour, or denied."""
     if _DENIED_RE.search(text):
         return "denied"
     if _RUMOUR_RE.search(text):
@@ -60,10 +57,17 @@ def classify_status(text: str) -> str:
     return "confirmed"
 
 
-def extract_company_event_labels(article: dict, companies: list[dict]) -> list[dict]:
+def _normalize_date(published_at: str) -> str:
+    try:
+        return datetime.fromisoformat(published_at.strip()).date().isoformat()
+    except ValueError:
+        return published_at[:10]
+
+
+def extract_article_events(article: dict, companies: list[dict]) -> list[dict]:
     """
-    Standalone Difficulty #1 output for one active article.
-    Returns per-company {"ticker", "article_id", "event_type", "status", "date", "text"}.
+    Extract per-company event fields for one active article.
+    Returns [] if withdrawn or no company matched.
     """
     if article.get("status", "published") == "withdrawn":
         return []
@@ -81,17 +85,15 @@ def extract_company_event_labels(article: dict, companies: list[dict]) -> list[d
     body_sentences = split_safe_sentences(body)
     owned_body = isolate_company_sentences(body_sentences, matched_companies)
 
-    # Also include headline context only when single-company, or sentences/clauses mentioning the company
     safe_headline = " ".join(split_safe_sentences(headline))
-    event_date = str(article.get("published_at", ""))[:10]
+    published_at = str(article.get("published_at", ""))
+    event_date = _normalize_date(published_at)
 
     results: list[dict] = []
     for company in matched_companies:
         ticker = company["ticker"]
         comp_sentences = owned_body.get(ticker) or body_sentences
         comp_text = " ".join(comp_sentences)
-
-        # If only 1 company matched, headline often carries extra clues (e.g. "may buy", "denies")
         full_context = f"{safe_headline} {comp_text}".strip() if len(matched_companies) == 1 else comp_text
 
         results.append(
@@ -100,8 +102,10 @@ def extract_company_event_labels(article: dict, companies: list[dict]) -> list[d
                 "article_id": article["id"],
                 "event_type": classify_event_type(full_context),
                 "status": classify_status(full_context),
+                "value": extract_event_value(full_context),
                 "date": event_date,
-                "text": full_context,  # passed to Difficulty #2 (value) & #3 (merging) next
+                "published_at": published_at,
+                "text": full_context,
             }
         )
 
