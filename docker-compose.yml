@@ -1,0 +1,24 @@
+services:
+  feed:
+    build: .
+    command: ["uv", "run", "--no-sync", "python", "feed/server.py"]
+    ports:
+      - "9000:9000"
+      - "8000:8000"
+
+  api:
+    build: .
+    depends_on:
+      - feed
+    network_mode: "service:feed"
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+      - DB_PATH=/app/data/market_news.db
+    volumes:
+      - api_data:/app/data
+
+volumes:
+  api_data:

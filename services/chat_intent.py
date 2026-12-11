@@ -41,6 +41,8 @@ _VAGUE_RE = re.compile(
     re.IGNORECASE,
 )
 
+def is_vague_message(message: str) -> bool:
+    return bool(_VAGUE_RE.match(message or ""))
 
 def _expand_typos(message: str, threshold: float = 0.82) -> str:
     """Append canonical intent keywords for any misspelled words (e.g., 'sentimnt' -> 'sentiment')."""

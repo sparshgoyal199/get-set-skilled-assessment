@@ -25,30 +25,6 @@ def reset_data() -> ResetResponse:
     return ResetResponse(status="ok")
 
 
-# @app.post("/ingest", response_model=IngestResponse)
-# async def ingest_feed(payload: IngestRequest) -> IngestResponse:
-#     client = FeedClient(base_url=payload.feed_url)
-#     try:
-#         companies, raw_articles = await client.fetch_all()
-#     except Exception as exc:
-#         raise HTTPException(status_code=502, detail=f"Feed ingestion failed: {exc}")
-
-#     stored_count, rejected_ids, changed_ids = upsert_feed_data(companies, raw_articles)
-#     all_companies = get_all_companies()
-#     touched_tickers: set[str] = set()
-
-#     for article in get_articles_by_ids(changed_ids):
-#         sentiment_rows = extract_article_sentiments(article, all_companies)
-#         replace_article_sentiments(article["id"], sentiment_rows)
-#         article_event_rows = extract_article_events(article, all_companies)
-#         touched_tickers.update(replace_article_events(article["id"], article_event_rows))
-
-#     for ticker in touched_tickers:
-#         raw_ticker_events = get_article_events_for_ticker(ticker) # containing new, old and updated(deleted withdrawn) article events.
-#         merged_by_ticker = merge_company_events(raw_ticker_events, all_companies)
-#         replace_company_events(ticker, merged_by_ticker.get(ticker, []))
-#     return IngestResponse(stored=stored_count, rejected=rejected_ids)
-
 @app.post("/ingest", response_model=IngestResponse)
 async def ingest_feed(payload: IngestRequest) -> IngestResponse:
     client = FeedClient(base_url=payload.feed_url)

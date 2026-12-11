@@ -8,7 +8,7 @@ from db import (
 )
 from services.chat_company import find_companies_in_message
 from services.chat_guardrails import check_guardrails
-from services.chat_intent import detect_intent
+from services.chat_intent import detect_intent, is_vague_message
 from services.chat_responder import (
     build_cancelled_response,
     build_clarify_response,
@@ -121,6 +121,16 @@ async def process_chat_message(session_id: str, message: str) -> dict:
     if action == "cancel_delete":
         save_chat_session(session_id, state)
         return build_cancelled_response(del_tickers, company_names)
+
+    if is_vague_message(message):
+        state.clarify_candidates.clear()
+        state.pending_intent = None
+        save_chat_session(session_id, state)
+        return build_clarify_response(
+            [],
+            company_names,
+            reason="How can I help? Ask me about a company's timeline, sentiment, comparison, or deletion.",
+        )
 
     chosen_ticker, saved_intent = resolve_clarify_followup(message, state, companies)
     if chosen_ticker:
